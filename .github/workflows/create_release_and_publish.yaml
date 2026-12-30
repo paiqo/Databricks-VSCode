@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      vsix: ${{ steps.version.outputs.vsix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +40,7 @@ jobs:
       - run: npm test
         env:
           NODE_OPTIONS: --unhandled-rejections=strict
-      - run: npm exec -- vsce package --out extension.vsix
+      - run: npm exec -- vsce package
       - run: node --test tests/release.test.js
       - name: Skip automatic publishing for existing tags
         id: version
@@ -48,12 +49,14 @@ jobs:
           tag="v$(node -p 'require("./package.json").version')"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git show-ref --verify --quiet "refs/tags/$tag"; then
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            # The packaging test above requires exactly one versioned VSIX.
+            printf 'vsix=%s\n' *.vsix >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.version.outputs.tag != ''
         with:
           name: extension
-          path: extension.vsix
+          path: ${{ steps.version.outputs.vsix }}
           if-no-files-found: error
 
   deploy:
@@ -87,7 +90,8 @@ jobs:
         if: steps.recheck.outputs.allowed == 'true' && (inputs.publish == 'true' || github.event_name == 'push')
         env:
           VSCE_PAT: ${{ secrets.VSCE_PUBLISH_TOKEN }}
-        run: npm exec -- vsce publish --packagePath extension.vsix
+          VSIX: ${{ needs.validate.outputs.vsix }}
+        run: npm exec -- vsce publish --packagePath "$VSIX"
 
       - name: Publish extension to Open VSX Registry
         uses: HaaLeo/publish-vscode-extension@f72f8a435f000ee1119a21d8344a492cb3f116e7 # v2.2.0
@@ -95,7 +99,7 @@ jobs:
         if: steps.recheck.outputs.allowed == 'true' && (inputs.publish == 'true' || github.event_name == 'push')
         with:
           pat: ${{ secrets.OPENVSX_PUBLISH_TOKEN }}
-          extensionFile: extension.vsix
+          extensionFile: ${{ needs.validate.outputs.vsix }}
 
       - name: Top 10 Changelog.md
         run: head -n 10 CHANGELOG.md >> CHANGELOG_Short.md
@@ -109,5 +113,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
-            *.vsix
+            ${{ needs.validate.outputs.vsix }}
             CHANGELOG.md
