@@ -1190,20 +1190,21 @@
 		"compile": "webpack",
 		"watch": "webpack --watch",
 		"package": "webpack --mode production --devtool hidden-source-map",
-		"lint": "eslint src --ext ts",
-		"test": "vscode-test-web --extensionDevelopmentPath=. --extensionTestsPath=dist/web/extension.js"
+		"lint": "eslint src",
+		"test": "npm run package && vscode-test-web --headless --extensionDevelopmentPath=. --extensionTestsPath=tests/web.js"
+	},
+	"overrides": {
+		"@vscode/vsce": {
+			"minimatch": "^11.0.8"
+		}
 	},
 	"devDependencies": {
-		"@types/glob": "^8.1.0",
-		"@types/mocha": "^10.0.10",
 		"@types/node": "^12.20.55",
-		"@types/rimraf": "^2.0.5",
 		"@types/vscode": "^1.105.0",
-		"@vscode/vsce": "^3.9.2",
-		"@vscode/test-web": "*",
-		"eslint": "^8.19.0",
-		"glob": "^9.0.0",
-		"mocha": "^12.0.1",
+		"@typescript-eslint/parser": "^8.79.0",
+		"@vscode/vsce": "^4.1.1",
+		"@vscode/test-web": "^0.0.81",
+		"eslint": "^10.17.0",
 		"native-ext-loader": "^2.3.0",
 		"https-agent": "^1.0.0",
 		"https-proxy-agent": "^5.0.1",
