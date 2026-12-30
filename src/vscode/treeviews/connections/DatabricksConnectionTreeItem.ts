@@ -205,11 +205,9 @@ export class DatabricksConnectionTreeItem extends vscode.TreeItem implements iDa
 
 				case "VSCodeSettings":
 					throw "Not yet implemented!";
-					break;
 
 				default:
 					throw "Invalid Sensitive Value Store !";
-					break;
 			}
 		}
 	}

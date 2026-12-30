@@ -1,4 +1,5 @@
 on:
+  pull_request:
   workflow_dispatch:
     inputs:
       publish:
@@ -14,54 +15,95 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
-name: Create Release and Publish to Marketplace
+name: Validate and release extension
 jobs:
-  deploy:
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm audit
+      - run: npm run lint
+      - run: npm exec -- playwright install --with-deps chromium --only-shell
+      - run: npm test
+      - run: npm exec -- vsce package --out extension.vsix
+      - name: Skip automatic publishing for existing tags
+        id: version
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.tag != ''
+        with:
+          name: extension
+          path: extension.vsix
+          if-no-files-found: error
 
-      - name: Install npm
-        run: npm install
-
-      - name: Install vsce
-        run: npm i -g vsce
-
-      # we first publish to VSCode gallery 
-      # in case that version is already there, it would fail and also not overwrite the Github Release
-      - name: Publish extension to VSCode Marketplace
-        if: ${{ (inputs.publish == 'true') || (github.event_name == 'push') }}
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.validate.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: extension-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Recheck release tag after waiting for concurrency
+        id: recheck
         env:
-          VSCE_PUBLISH_TOKEN: ${{ secrets.VSCE_PUBLISH_TOKEN }}
-        run: vsce publish -p $VSCE_PUBLISH_TOKEN
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+      - name: Publish extension to VSCode Marketplace
+        if: steps.recheck.outputs.allowed == 'true' && (inputs.publish == 'true' || github.event_name == 'push')
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PUBLISH_TOKEN }}
+        run: npm exec -- vsce publish --packagePath extension.vsix
 
       - name: Publish extension to Open VSX Registry
-        uses: HaaLeo/publish-vscode-extension@ca5561daa085dee804bf9f37fe0165785a9b14db # v2
+        uses: HaaLeo/publish-vscode-extension@f72f8a435f000ee1119a21d8344a492cb3f116e7 # v2.2.0
         id: publishToOpenVSX
-        if: ${{ (inputs.publish == 'true') || (github.event_name == 'push') }}
+        if: steps.recheck.outputs.allowed == 'true' && (inputs.publish == 'true' || github.event_name == 'push')
         with:
           pat: ${{ secrets.OPENVSX_PUBLISH_TOKEN }}
-
-      - name: Calculate version/tag-name from package.json
-        id: calculatePackageVersion
-        run: |
-          PACKAGE_VERSION=`cat package.json | jq ".version" -M | sed 's/\"//g'`
-          echo "PackageVersion=v$PACKAGE_VERSION" >> $GITHUB_OUTPUT
-          echo "package version = v$PACKAGE_VERSION"
-      
-      - name: Package extension
-        run: vsce package
+          extensionFile: extension.vsix
 
       - name: Top 10 Changelog.md
         run: head -n 10 CHANGELOG.md >> CHANGELOG_Short.md
 
       - name: Create Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        if: steps.recheck.outputs.allowed == 'true'
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           body_path: CHANGELOG_Short.md
-          tag_name: ${{ steps.calculatePackageVersion.outputs.PackageVersion }}
+          tag_name: ${{ needs.validate.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
             *.vsix
