@@ -35,7 +35,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit
       - run: npm run lint
-      - run: npm exec -- playwright install --with-deps chromium --only-shell
+      - run: npm exec -- playwright install --with-deps chromium
       - run: npm test
       - run: npm exec -- vsce package --out extension.vsix
       - name: Skip automatic publishing for existing tags
