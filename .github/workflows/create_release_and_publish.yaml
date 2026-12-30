@@ -37,6 +37,8 @@ jobs:
       - run: npm run lint
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm test
+        env:
+          NODE_OPTIONS: --unhandled-rejections=strict
       - run: npm exec -- vsce package --out extension.vsix
       - name: Skip automatic publishing for existing tags
         id: version

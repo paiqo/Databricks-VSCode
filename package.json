@@ -1191,7 +1191,7 @@
 		"watch": "webpack --watch",
 		"package": "webpack --mode production --devtool hidden-source-map",
 		"lint": "eslint src",
-		"test": "npm run package && vscode-test-web --extensionDevelopmentPath=. --extensionTestsPath=tests/web.js"
+		"test": "npm run package && vscode-test-web --headless --extensionDevelopmentPath=. --extensionTestsPath=tests/web.js"
 	},
 	"overrides": {
 		"@vscode/vsce": {
