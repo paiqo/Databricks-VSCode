@@ -40,6 +40,7 @@ jobs:
         env:
           NODE_OPTIONS: --unhandled-rejections=strict
       - run: npm exec -- vsce package --out extension.vsix
+      - run: node --test tests/release.test.js
       - name: Skip automatic publishing for existing tags
         id: version
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
